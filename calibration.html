@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>DMX Channel Map</title>
+<style>
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #0d1117;
+    color: #c9d1d9;
+    font-family: 'Courier New', monospace;
+    font-size: 12px;
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    overflow: hidden;
+  }
+  #nav {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 6px 14px;
+    background: #010409;
+    border-bottom: 1px solid #21262d;
+    font-size: 12px;
+    flex-shrink: 0;
+  }
+  #nav a { color: #58a6ff; text-decoration: none; }
+  #nav a:hover { text-decoration: underline; }
+  #nav .title { color: #8b949e; }
+  #toolbar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 6px 12px;
+    background: #161b22;
+    border-bottom: 1px solid #30363d;
+    flex-shrink: 0;
+  }
+  #toolbar label { color: #8b949e; }
+  #toolbar input[type=number] {
+    width: 52px;
+    background: #0d1117;
+    border: 1px solid #30363d;
+    color: #c9d1d9;
+    font-family: inherit;
+    font-size: 12px;
+    padding: 2px 5px;
+    border-radius: 4px;
+  }
+  #toolbar button {
+    background: #21262d;
+    border: 1px solid #30363d;
+    color: #c9d1d9;
+    font-family: inherit;
+    font-size: 12px;
+    padding: 3px 10px;
+    border-radius: 4px;
+    cursor: pointer;
+  }
+  #toolbar button:hover { background: #30363d; }
+  #toolbar button.danger { border-color: #f85149; color: #f85149; }
+  #toolbar button.danger:hover { background: #2d1b1a; }
+  #status { margin-left: auto; padding: 2px 8px; border-radius: 10px; border: 1px solid currentColor; color: #555; }
+  #status.ok { color: #3fb950; }
+  #tooltip { font-size: 13px; color: #58a6ff; min-width: 120px; }
+  #workspace { display: flex; flex: 1; overflow: hidden; }
+  #canvas-wrap { flex: 1; position: relative; overflow: hidden; }
+  canvas { display: block; cursor: crosshair; }
+  #yaxis {
+    position: absolute; left: 0; top: 0; bottom: 20px; width: 32px;
+    pointer-events: none;
+    display: flex; flex-direction: column; justify-content: space-between;
+    padding: 2px 4px 2px 2px;
+    color: #484f58; font-size: 10px; text-align: right;
+  }
+  #sidebar { width: 210px; display: flex; flex-direction: column; border-left: 1px solid #21262d; flex-shrink: 0; }
+  #sidebar-head { padding: 6px 8px; background: #161b22; border-bottom: 1px solid #21262d; color: #8b949e; font-size: 11px; }
+  #log { flex: 1; overflow-y: auto; padding: 4px 0; }
+  .log-entry { padding: 1px 8px; display: flex; justify-content: space-between; border-bottom: 1px solid #0d1117; }
+  .log-entry .ch { color: #58a6ff; }
+  .log-entry .val { color: #3fb950; }
+  .log-entry .bar { flex: 1; margin: 0 6px; align-self: center; height: 4px; background: #21262d; border-radius: 2px; position: relative; }
+  .log-entry .bar::after { content: ''; position: absolute; left: 0; top: 0; bottom: 0; background: #3fb950; border-radius: 2px; }
+
+  /* Fixture legend */
+  #legend {
+    display: flex; gap: 6px; padding: 0 6px;
+    font-size: 10px; color: #8b949e;
+  }
+  #legend span { padding: 1px 6px; border-radius: 3px; }
+</style>
+</head>
+<body>
+
+<div id="nav">
+  <span class="title">DMX</span>
+  <a href="/">Color Match</a>
+  <span style="color:#484f58">|</span>
+  <span style="color:#e6edf3">Channel Map</span>
+</div>
+
+<div id="toolbar">
+  <div id="tooltip">Ch —: —</div>
+  <label>From <input type="number" id="view-start" value="1" min="1" max="512"></label>
+  <label>To <input type="number" id="view-end" value="10" min="1" max="512"></label>
+  <button onclick="applyView()">Apply</button>
+  <button onclick="viewAll()">All 512</button>
+  <button class="danger" onclick="clearAll()">Clear All</button>
+  <div id="legend">
+    <span style="background:#333;color:#aaa">Ch1 DIM</span>
+    <span style="background:#4a1515;color:#ff6b6b">Ch2 R</span>
+    <span style="background:#153020;color:#6bff9e">Ch3 G</span>
+    <span style="background:#151a40;color:#6b9eff">Ch4 B</span>
+    <span style="background:#3a3a3a;color:#eee">Ch5 W</span>
+  </div>
+  <div id="status">○ connecting</div>
+</div>
+
+<div id="workspace">
+  <div id="canvas-wrap">
+    <canvas id="curve"></canvas>
+    <div id="yaxis">
+      <span>255</span><span>192</span><span>128</span><span>64</span><span>0</span>
+    </div>
+  </div>
+  <div id="sidebar">
+    <div id="sidebar-head">Recent changes</div>
+    <div id="log"></div>
+  </div>
+</div>
+
+<script>
+const canvas  = document.getElementById('curve');
+const ctx     = canvas.getContext('2d');
+const tooltip = document.getElementById('tooltip');
+const logEl   = document.getElementById('log');
+const statusEl = document.getElementById('status');
+const wrap    = document.getElementById('canvas-wrap');
+
+const uni = new Uint8Array(513);
+
+// Known fixture channels
+const FIXTURE = { 1:'DIM', 2:'R', 3:'G', 4:'B', 5:'W' };
+const FIXTURE_COLOR = { 1:'#888', 2:'#ff5555', 3:'#55ff88', 4:'#5599ff', 5:'#eee' };
+
+let viewStart = 1, viewEnd = 10;
+let dragging = false, lastCh = null;
+
+let ws;
+function connect() {
+  ws = new WebSocket(`ws://${location.host}`);
+  ws.onopen  = () => { statusEl.textContent = '● live'; statusEl.className = 'ok'; };
+  ws.onclose = () => { statusEl.textContent = '○ offline'; statusEl.className = ''; setTimeout(connect, 2000); };
+  ws.onerror = () => {};
+}
+connect();
+
+function send(ch, val) {
+  if (ws && ws.readyState === WebSocket.OPEN)
+    ws.send(JSON.stringify({ channels: { [ch]: val } }));
+}
+
+function resize() { canvas.width = wrap.clientWidth; canvas.height = wrap.clientHeight; draw(); }
+new ResizeObserver(resize).observe(wrap);
+
+const PAD_LEFT = 34, PAD_BOT = 20;
+function plotW() { return canvas.width - PAD_LEFT; }
+function plotH() { return canvas.height - PAD_BOT; }
+function chToX(ch) { return PAD_LEFT + (ch - viewStart) / (viewEnd - viewStart + 1) * plotW(); }
+function barW()    { return Math.max(1, plotW() / (viewEnd - viewStart + 1)); }
+function xToCh(x)  { return Math.min(viewEnd, Math.max(viewStart, Math.floor((x - PAD_LEFT) / plotW() * (viewEnd - viewStart + 1)) + viewStart)); }
+function yToVal(y) { return Math.min(255, Math.max(0, Math.round((1 - y / plotH()) * 255))); }
+function valToY(v) { return (1 - v / 255) * plotH(); }
+
+function draw() {
+  const W = canvas.width, H = canvas.height;
+  const pH = plotH(), bw = barW();
+
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = '#0d1117';
+  ctx.fillRect(0, 0, W, H);
+
+  ctx.strokeStyle = '#21262d';
+  ctx.lineWidth = 1;
+  [0, 64, 128, 192, 255].forEach(v => {
+    const y = Math.round(valToY(v)) + 0.5;
+    ctx.beginPath(); ctx.moveTo(PAD_LEFT, y); ctx.lineTo(W, y); ctx.stroke();
+  });
+
+  ctx.fillStyle = '#0d1117';
+  ctx.fillRect(PAD_LEFT, pH, W - PAD_LEFT, PAD_BOT);
+
+  const labelStep = Math.max(1, Math.round((viewEnd - viewStart + 1) / 30));
+  for (let ch = viewStart; ch <= viewEnd; ch++) {
+    const x = chToX(ch);
+    const v = uni[ch];
+    const y = valToY(v);
+    const bw2 = bw - 1;
+
+    // Known fixture channel — tinted bar
+    if (FIXTURE[ch]) {
+      ctx.fillStyle = '#1c2128';
+      ctx.fillRect(x, 0, bw2, pH);
+    }
+
+    const intensity = v / 255;
+    const r = Math.round(31  + intensity * (88  - 31));
+    const g = Math.round(111 + intensity * (166 - 111));
+    const b = Math.round(253 + intensity * (255 - 253));
+    ctx.fillStyle = v === 0 ? '#1c2128' : `rgb(${r},${g},${b})`;
+    ctx.fillRect(x, y, bw2, pH - y);
+
+    // Fixture label
+    if (FIXTURE[ch]) {
+      ctx.font = 'bold 10px Courier New';
+      ctx.fillStyle = FIXTURE_COLOR[ch];
+      ctx.textAlign = 'center';
+      ctx.fillText(FIXTURE[ch], x + bw / 2, 10);
+    }
+
+    if ((ch - viewStart) % labelStep === 0 || ch === viewEnd) {
+      ctx.fillStyle = '#484f58';
+      ctx.font = '9px Courier New';
+      ctx.textAlign = 'center';
+      ctx.fillText(ch, x + bw / 2, pH + 13);
+    }
+  }
+
+  if (lastCh !== null && lastCh >= viewStart && lastCh <= viewEnd) {
+    const x = chToX(lastCh);
+    ctx.strokeStyle = '#f85149';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([3, 3]);
+    ctx.beginPath(); ctx.moveTo(x + bw / 2, 0); ctx.lineTo(x + bw / 2, pH); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+}
+
+function applyAt(e) {
+  const rect = canvas.getBoundingClientRect();
+  const x = e.clientX - rect.left, y = e.clientY - rect.top;
+  if (x < PAD_LEFT || y > plotH()) return;
+  const ch = xToCh(x), val = yToVal(y);
+  if (uni[ch] === val && ch === lastCh) return;
+  uni[ch] = val; lastCh = ch;
+  tooltip.textContent = `Ch ${ch}: ${val}`;
+  send(ch, val); logChange(ch, val); draw();
+}
+
+canvas.addEventListener('mousedown', e => { dragging = true; applyAt(e); });
+canvas.addEventListener('mousemove', e => {
+  if (!dragging) {
+    const rect = canvas.getBoundingClientRect();
+    const x = e.clientX - rect.left, y = e.clientY - rect.top;
+    if (x >= PAD_LEFT && y <= plotH()) {
+      const ch = xToCh(x); lastCh = ch;
+      const label = FIXTURE[ch] ? ` (${FIXTURE[ch]})` : '';
+      tooltip.textContent = `Ch ${ch}${label}: ${uni[ch]}`;
+      draw();
+    }
+    return;
+  }
+  applyAt(e);
+});
+canvas.addEventListener('mouseup',    () => { dragging = false; });
+canvas.addEventListener('mouseleave', () => { dragging = false; });
+
+function logChange(ch, val) {
+  const pct = (val / 255 * 100).toFixed(0);
+  const label = FIXTURE[ch] ? ` (${FIXTURE[ch]})` : '';
+  const div = document.createElement('div');
+  div.className = 'log-entry';
+  div.innerHTML = `<span class="ch">Ch&nbsp;${String(ch).padStart(3)}${label}</span><span class="bar"><span style="width:${pct}%"></span></span><span class="val">${String(val).padStart(3)}</span>`;
+  logEl.prepend(div);
+  while (logEl.children.length > 200) logEl.lastElementChild.remove();
+}
+
+function applyView() {
+  const s = parseInt(document.getElementById('view-start').value);
+  const e = parseInt(document.getElementById('view-end').value);
+  if (s >= 1 && e <= 512 && s < e) { viewStart = s; viewEnd = e; draw(); }
+}
+function viewAll() {
+  viewStart = 1; viewEnd = 512;
+  document.getElementById('view-start').value = 1;
+  document.getElementById('view-end').value = 512;
+  draw();
+}
+function clearAll() {
+  uni.fill(0);
+  const channels = {};
+  for (let i = 1; i <= 512; i++) channels[i] = 0;
+  if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ channels }));
+  logEl.innerHTML = '';
+  tooltip.textContent = 'Ch —: —';
+  draw();
+}
+
+document.getElementById('view-start').addEventListener('keydown', e => e.key === 'Enter' && applyView());
+document.getElementById('view-end').addEventListener('keydown',   e => e.key === 'Enter' && applyView());
+</script>
+</body>
+</html>

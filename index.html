@@ -1,0 +1,753 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>DMX Color Match</title>
+<style>
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  background: #0d1117;
+  color: #c9d1d9;
+  font-family: 'Courier New', monospace;
+  font-size: 12px;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* ── Nav ── */
+#nav {
+  display: flex; align-items: center; gap: 14px;
+  padding: 5px 14px;
+  background: #010409;
+  border-bottom: 1px solid #21262d;
+  flex-shrink: 0; font-size: 12px;
+}
+#nav a { color: #58a6ff; text-decoration: none; }
+#nav a:hover { text-decoration: underline; }
+#ws-dot { margin-left: auto; padding: 2px 8px; border-radius: 10px; border: 1px solid currentColor; color: #555; }
+#ws-dot.ok { color: #3fb950; }
+#btn-allzero {
+  background: #2d1b1a; border: 1px solid #f85149; color: #f85149;
+  font-family: inherit; font-size: 11px; padding: 2px 10px; border-radius: 4px; cursor: pointer;
+}
+#btn-allzero:hover { background: #3d1f1e; }
+
+/* ── Main split ── */
+#main { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+
+/* ── Top: 3 panels ── */
+#top {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  flex: 0 0 58%;
+  border-bottom: 2px solid #21262d;
+  overflow: hidden;
+}
+
+.panel { display: flex; flex-direction: column; overflow: hidden; border-right: 1px solid #21262d; }
+.panel:last-child { border-right: none; }
+.ph {
+  display: flex; align-items: center; gap: 8px;
+  padding: 5px 10px; font-size: 11px; color: #8b949e;
+  background: #161b22; border-bottom: 1px solid #21262d;
+  flex-shrink: 0;
+}
+.ph strong { color: #c9d1d9; }
+
+/* ── Projection ── */
+#proj-wrap { flex: 1; position: relative; overflow: hidden; background: #010409; }
+#proj-canvas { display: block; }
+#color-row {
+  display: flex; align-items: center; gap: 6px;
+  padding: 6px 10px; background: #161b22; border-top: 1px solid #21262d;
+  flex-shrink: 0;
+}
+#color-row input[type=color] { width: 32px; height: 26px; border: 1px solid #30363d; border-radius: 3px; background: none; cursor: pointer; padding: 1px; }
+.rgb-in { display: flex; align-items: center; gap: 2px; }
+.rgb-in label { color: #8b949e; font-size: 10px; }
+.rgb-in input[type=number] { width: 42px; background: #0d1117; border: 1px solid #30363d; color: #c9d1d9; font-family: inherit; font-size: 11px; padding: 2px 3px; border-radius: 3px; }
+
+/* ── Light panels ── */
+.light-body { flex: 1; overflow-y: auto; padding: 8px 10px; display: flex; flex-direction: column; gap: 8px; }
+
+.swatches { display: flex; height: 44px; border-radius: 4px; overflow: hidden; border: 1px solid #21262d; flex-shrink: 0; }
+.sw { flex: 1; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 4px; font-size: 9px; color: rgba(255,255,255,0.5); letter-spacing: .5px; }
+
+.sl-row { display: flex; flex-direction: column; gap: 2px; }
+.sl-row .lbl { display: flex; align-items: center; gap: 4px; font-size: 10px; }
+.sl-row .lbl .name { color: #8b949e; }
+.sl-row .lbl .val  { color: #c9d1d9; margin-left: auto; }
+.ch-id { color: #484f58; font-size: 10px; display: flex; align-items: center; gap: 1px; }
+.ch-id input[type=number] {
+  width: 34px; background: #0d1117; border: 1px solid #21262d;
+  color: #8b949e; font-family: inherit; font-size: 10px;
+  padding: 0 2px; border-radius: 2px; text-align: center;
+}
+.ch-id input[type=number]:focus { border-color: #58a6ff; outline: none; color: #c9d1d9; }
+input[type=range] { width: 100%; accent-color: #58a6ff; cursor: pointer; height: 14px; }
+
+.readout { background: #0d1117; border: 1px solid #21262d; border-radius: 4px; padding: 5px 7px; }
+.cr { display: flex; align-items: center; gap: 4px; margin-bottom: 2px; font-size: 10px; }
+.cr:last-child { margin-bottom: 0; }
+.cr .cn { color: #8b949e; width: 52px; flex-shrink: 0; }
+.cr .cb { flex: 1; height: 6px; background: #21262d; border-radius: 3px; overflow: hidden; }
+.cr .cbf { height: 100%; border-radius: 3px; }
+.cr .cv { color: #3fb950; width: 28px; text-align: right; flex-shrink: 0; }
+
+/* ── Bottom: mapping ── */
+#bottom { flex: 1; display: flex; overflow: hidden; }
+#map-wrap { flex: 1; position: relative; overflow: hidden; }
+#map-canvas { display: block; }
+#map-tip { position: absolute; pointer-events: none; background: rgba(0,0,0,0.88); border: 1px solid #30363d; border-radius: 5px; padding: 5px 8px; font-size: 10px; line-height: 1.7; display: none; white-space: nowrap; }
+
+#map-sidebar {
+  width: 200px; flex-shrink: 0;
+  border-left: 1px solid #21262d;
+  display: flex; flex-direction: column;
+  padding: 10px;
+  gap: 8px;
+  overflow-y: auto;
+}
+.map-mode-btn {
+  width: 100%; padding: 6px; border-radius: 5px; cursor: pointer;
+  font-family: inherit; font-size: 12px; border: 1px solid #30363d;
+  background: #21262d; color: #8b949e;
+}
+.map-mode-btn.active { background: #1f6feb; border-color: #1f6feb; color: #fff; }
+.map-mode-btn:hover:not(.active) { background: #30363d; color: #c9d1d9; }
+
+.tool-btn {
+  width: 100%; padding: 5px; border-radius: 4px; cursor: pointer;
+  font-family: inherit; font-size: 11px;
+  background: #21262d; border: 1px solid #30363d; color: #c9d1d9;
+}
+.tool-btn:hover { background: #30363d; }
+.tool-btn.danger { border-color: #f85149; color: #f85149; }
+.tool-btn.danger:hover { background: #2d1b1a; }
+.tool-btn.primary { background: #1f6feb; border-color: #1f6feb; color: #fff; }
+.tool-btn.primary:hover { background: #388bfd; }
+label.tool-btn input[type=file] { display: none; }
+
+.map-sep { border: none; border-top: 1px solid #21262d; margin: 2px 0; }
+
+#interp-info { font-size: 10px; color: #8b949e; line-height: 1.6; }
+#sel-info { font-size: 10px; color: #8b949e; line-height: 1.6; }
+</style>
+</head>
+<body>
+
+<div id="nav">
+  <strong style="color:#e6edf3">DMX</strong>
+  <span style="color:#484f58">|</span>
+  Color Match
+  <a href="/calibration">Channel Map</a>
+  <button id="btn-allzero" onclick="resetAllChannels()">All → 0</button>
+  <div id="ws-dot">○ connecting</div>
+</div>
+
+<div id="main">
+  <!-- TOP: 3 panels -->
+  <div id="top">
+
+    <!-- Projection -->
+    <div class="panel">
+      <div class="ph">Projection Square <span style="color:#484f58;font-size:10px">drag corners</span></div>
+      <div id="proj-wrap"><canvas id="proj-canvas"></canvas></div>
+      <div id="color-row">
+        <input type="color" id="native-color" value="#ffffff">
+        <div class="rgb-in"><label>R</label><input type="number" id="in-r" min="0" max="255" value="255"></div>
+        <div class="rgb-in"><label>G</label><input type="number" id="in-g" min="0" max="255" value="255"></div>
+        <div class="rgb-in"><label>B</label><input type="number" id="in-b" min="0" max="255" value="255"></div>
+      </div>
+    </div>
+
+    <!-- Light 1 -->
+    <div class="panel">
+      <div class="ph"><strong>Light 1</strong> — DRGBW ch 1–5</div>
+      <div class="light-body" id="l1-body">
+        <div class="swatches">
+          <div class="sw" id="l1-sw-proj">proj</div>
+          <div class="sw" id="l1-sw-out">out</div>
+        </div>
+        <div class="sl-row">
+          <div class="lbl"><span class="name">Dim</span><span class="ch-id">ch<input type="number" id="l1-ch-dim" value="1" min="1" max="512"></span><span class="val" id="l1-vdim">255</span></div>
+          <input type="range" id="l1-dim" min="0" max="255" value="255">
+        </div>
+        <div class="sl-row">
+          <div class="lbl"><span class="name" style="color:#ff6b6b">R</span><span class="ch-id">ch<input type="number" id="l1-ch-r" value="2" min="1" max="512"></span><span class="val" id="l1-vr">0</span></div>
+          <input type="range" id="l1-offr" min="-255" max="255" value="0">
+        </div>
+        <div class="sl-row">
+          <div class="lbl"><span class="name" style="color:#6bff9e">G</span><span class="ch-id">ch<input type="number" id="l1-ch-g" value="3" min="1" max="512"></span><span class="val" id="l1-vg">0</span></div>
+          <input type="range" id="l1-offg" min="-255" max="255" value="0">
+        </div>
+        <div class="sl-row">
+          <div class="lbl"><span class="name" style="color:#6b9eff">B</span><span class="ch-id">ch<input type="number" id="l1-ch-b" value="4" min="1" max="512"></span><span class="val" id="l1-vb">0</span></div>
+          <input type="range" id="l1-offb" min="-255" max="255" value="0">
+        </div>
+        <div class="sl-row">
+          <div class="lbl"><span class="name">W</span><span class="ch-id">ch<input type="number" id="l1-ch-w" value="5" min="1" max="512"></span><span class="val" id="l1-vw">0</span></div>
+          <input type="range" id="l1-w" min="0" max="255" value="0">
+        </div>
+        <div class="readout" id="l1-readout"></div>
+      </div>
+    </div>
+
+    <!-- Light 2 -->
+    <div class="panel">
+      <div class="ph"><strong>Light 2</strong> — ch 23+</div>
+      <div class="light-body" id="l2-body">
+        <div class="swatches">
+          <div class="sw" id="l2-sw-proj">proj</div>
+          <div class="sw" id="l2-sw-out">out</div>
+        </div>
+        <div class="sl-row">
+          <div class="lbl"><span class="name">Dim</span><span class="ch-id">ch<input type="number" id="l2-ch-dim" value="23" min="1" max="512"></span><span class="val" id="l2-vdim">255</span></div>
+          <input type="range" id="l2-dim" min="0" max="255" value="255">
+        </div>
+        <div class="sl-row">
+          <div class="lbl"><span class="name" style="color:#ff6b6b">R</span><span class="ch-id">ch<input type="number" id="l2-ch-r" value="24" min="1" max="512"></span><span class="val" id="l2-vr">0</span></div>
+          <input type="range" id="l2-offr" min="-255" max="255" value="0">
+        </div>
+        <div class="sl-row">
+          <div class="lbl"><span class="name" style="color:#6bff9e">G</span><span class="ch-id">ch<input type="number" id="l2-ch-g" value="25" min="1" max="512"></span><span class="val" id="l2-vg">0</span></div>
+          <input type="range" id="l2-offg" min="-255" max="255" value="0">
+        </div>
+        <div class="sl-row">
+          <div class="lbl"><span class="name" style="color:#6b9eff">B</span><span class="ch-id">ch<input type="number" id="l2-ch-b" value="26" min="1" max="512"></span><span class="val" id="l2-vb">0</span></div>
+          <input type="range" id="l2-offb" min="-255" max="255" value="0">
+        </div>
+        <div class="sl-row">
+          <div class="lbl"><span class="name">Extra 0</span><span class="ch-id">ch<input type="number" id="l2-ch-e0" value="27" min="1" max="512"></span><span class="val" id="l2-ve0">0</span></div>
+          <input type="range" id="l2-e0" min="0" max="255" value="0">
+        </div>
+        <div class="sl-row">
+          <div class="lbl"><span class="name">Extra 1</span><span class="ch-id">ch<input type="number" id="l2-ch-e1" value="28" min="1" max="512"></span><span class="val" id="l2-ve1">0</span></div>
+          <input type="range" id="l2-e1" min="0" max="255" value="0">
+        </div>
+        <div class="readout" id="l2-readout"></div>
+      </div>
+    </div>
+
+  </div><!-- /#top -->
+
+  <!-- BOTTOM: mapping space -->
+  <div id="bottom">
+    <div id="map-wrap">
+      <canvas id="map-canvas"></canvas>
+      <div id="map-tip"></div>
+    </div>
+    <div id="map-sidebar">
+      <button class="map-mode-btn active" id="btn-edit" onclick="setMode('edit')">Edit mode</button>
+      <button class="map-mode-btn" id="btn-interp" onclick="setMode('interpolate')">Interpolate</button>
+      <hr class="map-sep">
+      <div id="mode-controls">
+        <button class="tool-btn primary" onclick="savePairing()">Save Pairing</button>
+        <button class="tool-btn" onclick="newPairing()">+ New</button>
+        <button class="tool-btn danger" id="btn-del" onclick="deleteSel()" disabled>Delete</button>
+        <hr class="map-sep">
+        <button class="tool-btn" onclick="exportJSON()">Export JSON</button>
+        <label class="tool-btn">Import JSON<input type="file" id="file-imp" accept=".json" onchange="importJSON(event)"></label>
+      </div>
+      <hr class="map-sep">
+      <div id="sel-info">Click a point to load</div>
+      <div id="interp-info" style="display:none"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── Helpers ───────────────────────────────────────────────────────────────────
+const clamp = v => Math.min(255, Math.max(0, Math.round(v)));
+const uid   = () => Math.random().toString(36).slice(2, 9);
+const hex2  = v => v.toString(16).padStart(2, '0');
+const toHex = (r,g,b) => '#' + hex2(r) + hex2(g) + hex2(b);
+const signStr = v => v > 0 ? `+${v}` : `${v}`;
+
+// ── State ─────────────────────────────────────────────────────────────────────
+let tR = 255, tG = 255, tB = 255;
+
+const L1 = {
+  ch: {dim:1, r:2, g:3, b:4, w:5},
+  dim:255, offR:0, offG:0, offB:0, offW:0,
+  r() { return clamp(tR + this.offR); },
+  g() { return clamp(tG + this.offG); },
+  b() { return clamp(tB + this.offB); },
+  channels() { return {[this.ch.dim]:this.dim,[this.ch.r]:this.r(),[this.ch.g]:this.g(),[this.ch.b]:this.b(),[this.ch.w]:this.offW}; },
+  snapshot() { return {ch:{...this.ch},dim:this.dim,offR:this.offR,offG:this.offG,offB:this.offB,offW:this.offW}; }
+};
+
+const L2 = {
+  ch: {dim:23, r:24, g:25, b:26, e0:27, e1:28},
+  dim:255, offR:0, offG:0, offB:0, extra:[0,0],
+  r() { return clamp(tR + this.offR); },
+  g() { return clamp(tG + this.offG); },
+  b() { return clamp(tB + this.offB); },
+  channels() { return {[this.ch.dim]:this.dim,[this.ch.r]:this.r(),[this.ch.g]:this.g(),[this.ch.b]:this.b(),[this.ch.e0]:this.extra[0],[this.ch.e1]:this.extra[1]}; },
+  snapshot() { return {ch:{...this.ch},dim:this.dim,offR:this.offR,offG:this.offG,offB:this.offB,extra:[...this.extra]}; }
+};
+
+// ── WebSocket ─────────────────────────────────────────────────────────────────
+const wsDot = document.getElementById('ws-dot');
+let ws;
+function connect() {
+  ws = new WebSocket(`ws://${location.host}`);
+  ws.onopen  = () => { wsDot.textContent = '● live'; wsDot.className = 'ok'; schedSend(); };
+  ws.onclose = () => { wsDot.textContent = '○ offline'; wsDot.className = ''; setTimeout(connect, 2000); };
+  ws.onerror = () => {};
+}
+connect();
+
+let _sendTimer = null;
+function schedSend() {
+  if (_sendTimer) return;
+  _sendTimer = setTimeout(() => {
+    _sendTimer = null;
+    if (ws && ws.readyState === WebSocket.OPEN)
+      ws.send(JSON.stringify({ channels: { ...L1.channels(), ...L2.channels() } }));
+  }, 33);
+}
+
+// ── Full UI update ────────────────────────────────────────────────────────────
+function update() {
+  drawProj();
+  updateL1UI();
+  updateL2UI();
+  schedSend();
+}
+
+// ── Projection canvas (keystonable) ──────────────────────────────────────────
+const projCanvas = document.getElementById('proj-canvas');
+const pctx = projCanvas.getContext('2d');
+const projWrap = document.getElementById('proj-wrap');
+let corners = [[.08,.08],[.92,.08],[.92,.92],[.08,.92]];
+let dragCorner = -1;
+const HR = 10;
+
+new ResizeObserver(() => {
+  projCanvas.width  = projWrap.clientWidth;
+  projCanvas.height = projWrap.clientHeight;
+  drawProj();
+}).observe(projWrap);
+
+function drawProj() {
+  const W = projCanvas.width, H = projCanvas.height;
+  pctx.fillStyle = '#010409';
+  pctx.fillRect(0,0,W,H);
+  pctx.fillStyle = `rgb(${tR},${tG},${tB})`;
+  pctx.beginPath();
+  corners.forEach(([nx,ny],i) => (i===0?pctx.moveTo:pctx.lineTo).call(pctx,nx*W,ny*H));
+  pctx.closePath(); pctx.fill();
+  corners.forEach(([nx,ny]) => {
+    pctx.fillStyle='rgba(0,0,0,.45)'; pctx.strokeStyle='rgba(255,255,255,.7)'; pctx.lineWidth=1.5;
+    pctx.beginPath(); pctx.arc(nx*W,ny*H,HR,0,2*Math.PI); pctx.fill(); pctx.stroke();
+  });
+}
+
+projCanvas.addEventListener('mousedown', e => {
+  const r=projCanvas.getBoundingClientRect(), mx=e.clientX-r.left, my=e.clientY-r.top;
+  const W=projCanvas.width, H=projCanvas.height;
+  dragCorner = corners.findIndex(([nx,ny])=>Math.hypot(mx-nx*W,my-ny*H)<HR+5);
+});
+projCanvas.addEventListener('mousemove', e => {
+  if (dragCorner<0) return;
+  const r=projCanvas.getBoundingClientRect();
+  corners[dragCorner]=[
+    Math.max(0,Math.min(1,(e.clientX-r.left)/projCanvas.width)),
+    Math.max(0,Math.min(1,(e.clientY-r.top)/projCanvas.height))
+  ];
+  drawProj();
+});
+projCanvas.addEventListener('mouseup', ()=>dragCorner=-1);
+projCanvas.addEventListener('mouseleave', ()=>dragCorner=-1);
+
+// ── Color picker ──────────────────────────────────────────────────────────────
+function setTarget(r,g,b,silent=false) {
+  tR=r; tG=g; tB=b;
+  document.getElementById('in-r').value = r;
+  document.getElementById('in-g').value = g;
+  document.getElementById('in-b').value = b;
+  document.getElementById('native-color').value = toHex(r,g,b);
+  if (!silent) update();
+}
+
+document.getElementById('native-color').addEventListener('input', e => {
+  const h=e.target.value;
+  setTarget(parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16));
+});
+['r','g','b'].forEach(c =>
+  document.getElementById(`in-${c}`).addEventListener('input', () =>
+    setTarget(+document.getElementById('in-r').value||0,
+              +document.getElementById('in-g').value||0,
+              +document.getElementById('in-b').value||0)));
+
+// ── Light 1 controls ──────────────────────────────────────────────────────────
+function bindL1(id, valId, setter) {
+  document.getElementById(id).addEventListener('input', e => {
+    setter(parseInt(e.target.value));
+    document.getElementById(valId).textContent =
+      id.includes('off') ? signStr(parseInt(e.target.value)) : e.target.value;
+    update();
+  });
+}
+bindL1('l1-dim',  'l1-vdim', v => L1.dim  = v);
+bindL1('l1-offr', 'l1-vr',   v => L1.offR = v);
+bindL1('l1-offg', 'l1-vg',   v => L1.offG = v);
+bindL1('l1-offb', 'l1-vb',   v => L1.offB = v);
+bindL1('l1-w',    'l1-vw',   v => L1.offW = v);
+
+function updateL1UI() {
+  document.getElementById('l1-sw-proj').style.background = `rgb(${tR},${tG},${tB})`;
+  document.getElementById('l1-sw-out').style.background  = `rgb(${L1.r()},${L1.g()},${L1.b()})`;
+  document.getElementById('l1-readout').innerHTML = [
+    {n:`Ch${L1.ch.dim} Dim`,v:L1.dim,  c:'#aaa'},
+    {n:`Ch${L1.ch.r} R`,   v:L1.r(),  c:'#ff6b6b'},
+    {n:`Ch${L1.ch.g} G`,   v:L1.g(),  c:'#6bff9e'},
+    {n:`Ch${L1.ch.b} B`,   v:L1.b(),  c:'#6b9eff'},
+    {n:`Ch${L1.ch.w} W`,   v:L1.offW, c:'#ddd'},
+  ].map(({n,v,c})=>`<div class="cr"><span class="cn">${n}</span><span class="cb"><span class="cbf" style="width:${v/255*100}%;background:${c}"></span></span><span class="cv">${v}</span></div>`).join('');
+}
+
+// ── Light 2 controls ──────────────────────────────────────────────────────────
+function bindL2(id, valId, setter) {
+  document.getElementById(id).addEventListener('input', e => {
+    setter(parseInt(e.target.value));
+    document.getElementById(valId).textContent =
+      id.includes('off') ? signStr(parseInt(e.target.value)) : e.target.value;
+    update();
+  });
+}
+bindL2('l2-dim',  'l2-vdim', v => L2.dim     = v);
+bindL2('l2-offr', 'l2-vr',   v => L2.offR    = v);
+bindL2('l2-offg', 'l2-vg',   v => L2.offG    = v);
+bindL2('l2-offb', 'l2-vb',   v => L2.offB    = v);
+bindL2('l2-e0',   'l2-ve0',  v => L2.extra[0]= v);
+bindL2('l2-e1',   'l2-ve1',  v => L2.extra[1]= v);
+
+function updateL2UI() {
+  document.getElementById('l2-sw-proj').style.background = `rgb(${tR},${tG},${tB})`;
+  document.getElementById('l2-sw-out').style.background  = `rgb(${L2.r()},${L2.g()},${L2.b()})`;
+  document.getElementById('l2-readout').innerHTML = [
+    {n:`Ch${L2.ch.dim} Dim`, v:L2.dim,     c:'#aaa'},
+    {n:`Ch${L2.ch.r} R`,     v:L2.r(),     c:'#ff6b6b'},
+    {n:`Ch${L2.ch.g} G`,     v:L2.g(),     c:'#6bff9e'},
+    {n:`Ch${L2.ch.b} B`,     v:L2.b(),     c:'#6b9eff'},
+    {n:`Ch${L2.ch.e0} ex0`,  v:L2.extra[0],c:'#888'},
+    {n:`Ch${L2.ch.e1} ex1`,  v:L2.extra[1],c:'#888'},
+  ].map(({n,v,c})=>`<div class="cr"><span class="cn">${n}</span><span class="cb"><span class="cbf" style="width:${v/255*100}%;background:${c}"></span></span><span class="cv">${v}</span></div>`).join('');
+}
+
+// ── Mappings ──────────────────────────────────────────────────────────────────
+let mappings = JSON.parse(localStorage.getItem('dmx_mappings2') || '[]');
+let selId = null;
+let appMode = 'edit'; // 'edit' | 'interpolate'
+
+function saveLS() { localStorage.setItem('dmx_mappings2', JSON.stringify(mappings)); }
+
+function savePairing() {
+  const m = {
+    id: uid(),
+    projector: {r:tR, g:tG, b:tB},
+    l1: L1.snapshot(),
+    l2: L2.snapshot(),
+    pos: {x:.1+Math.random()*.8, y:.1+Math.random()*.8}
+  };
+  // Update existing selected
+  if (selId) {
+    const idx = mappings.findIndex(m=>m.id===selId);
+    if (idx>=0) { m.id=selId; m.pos=mappings[idx].pos; mappings[idx]=m; }
+    else mappings.push(m);
+  } else {
+    mappings.push(m); selId=m.id;
+  }
+  saveLS(); drawMap(); showSelInfo(mappings.find(m=>m.id===selId));
+  document.getElementById('btn-del').disabled = false;
+  if (mappings.length>=2) showInterpHint();
+}
+
+function newPairing() {
+  selId=null;
+  document.getElementById('btn-del').disabled=true;
+  document.getElementById('sel-info').textContent='Set color + offsets, then Save Pairing';
+  drawMap();
+}
+
+function deleteSel() {
+  if (!selId) return;
+  mappings=mappings.filter(m=>m.id!==selId);
+  selId=null; saveLS(); drawMap();
+  document.getElementById('btn-del').disabled=true;
+  document.getElementById('sel-info').textContent='Deleted';
+}
+
+function loadMapping(m) {
+  selId=m.id;
+  setTarget(m.projector.r, m.projector.g, m.projector.b, true);
+  if (m.l1.ch) { Object.assign(L1.ch, m.l1.ch); ['dim','r','g','b','w'].forEach(k=>{ const el=document.getElementById(`l1-ch-${k}`); if(el) el.value=L1.ch[k]; }); }
+  if (m.l2.ch) { Object.assign(L2.ch, m.l2.ch); ['dim','r','g','b','e0','e1'].forEach(k=>{ const el=document.getElementById(`l2-ch-${k}`); if(el) el.value=L2.ch[k]; }); }
+  L1.dim=m.l1.dim; L1.offR=m.l1.offR; L1.offG=m.l1.offG; L1.offB=m.l1.offB; L1.offW=m.l1.offW;
+  L2.dim=m.l2.dim; L2.offR=m.l2.offR; L2.offG=m.l2.offG; L2.offB=m.l2.offB;
+  L2.extra=[...m.l2.extra];
+  // Sync sliders
+  syncSlider('l1-dim',L1.dim,'l1-vdim',false);
+  syncSlider('l1-offr',L1.offR,'l1-vr',true);
+  syncSlider('l1-offg',L1.offG,'l1-vg',true);
+  syncSlider('l1-offb',L1.offB,'l1-vb',true);
+  syncSlider('l1-w',L1.offW,'l1-vw',false);
+  syncSlider('l2-dim',L2.dim,'l2-vdim',false);
+  syncSlider('l2-offr',L2.offR,'l2-vr',true);
+  syncSlider('l2-offg',L2.offG,'l2-vg',true);
+  syncSlider('l2-offb',L2.offB,'l2-vb',true);
+  syncSlider('l2-e0',L2.extra[0],'l2-ve0',false);
+  syncSlider('l2-e1',L2.extra[1],'l2-ve1',false);
+  document.getElementById('btn-del').disabled=false;
+  showSelInfo(m); update(); drawMap();
+}
+
+function syncSlider(id, val, lblId, signed) {
+  document.getElementById(id).value=val;
+  document.getElementById(lblId).textContent=signed?signStr(val):val;
+}
+
+function showSelInfo(m) {
+  if (!m) return;
+  document.getElementById('sel-info').innerHTML =
+    `<span style="color:#58a6ff">Loaded:</span> proj ${toHex(m.projector.r,m.projector.g,m.projector.b).toUpperCase()}<br>`+
+    `L1 R${signStr(m.l1.offR)} G${signStr(m.l1.offG)} B${signStr(m.l1.offB)} W${m.l1.offW}<br>`+
+    `L2 R${signStr(m.l2.offR)} G${signStr(m.l2.offG)} B${signStr(m.l2.offB)}`;
+}
+
+function showInterpHint() {
+  if (appMode==='interpolate')
+    document.getElementById('interp-info').textContent=`${mappings.length} points — drag cursor in grid`;
+}
+
+function exportJSON() {
+  const a=Object.assign(document.createElement('a'),{
+    href:URL.createObjectURL(new Blob([JSON.stringify({mappings},null,2)],{type:'application/json'})),
+    download:'dmx-mappings.json'
+  });
+  a.click();
+}
+function importJSON(e) {
+  const f=e.target.files[0]; if(!f) return;
+  new FileReader().addEventListener('load',ev=>{
+    try { const d=JSON.parse(ev.target.result); if(d.mappings){mappings=d.mappings;saveLS();drawMap();} }
+    catch{alert('Invalid JSON');}
+  });
+  (new FileReader()).readAsText(f);
+  // fix: correct reader usage
+  const reader=new FileReader();
+  reader.onload=ev=>{try{const d=JSON.parse(ev.target.result);if(d.mappings){mappings=d.mappings;saveLS();drawMap();}}catch{alert('Invalid JSON');}};
+  reader.readAsText(f);
+  e.target.value='';
+}
+
+// ── Mode ──────────────────────────────────────────────────────────────────────
+function setMode(m) {
+  appMode=m;
+  document.getElementById('btn-edit').classList.toggle('active', m==='edit');
+  document.getElementById('btn-interp').classList.toggle('active', m==='interpolate');
+  document.getElementById('mode-controls').style.display = m==='edit'?'flex':'none';
+  document.getElementById('mode-controls').style.flexDirection='column';
+  document.getElementById('mode-controls').style.gap='6px';
+  document.getElementById('interp-info').style.display = m==='interpolate'?'block':'none';
+  if(m==='interpolate') {
+    document.getElementById('interp-info').textContent =
+      mappings.length<2 ? 'Need 2+ saved pairings' : `${mappings.length} points — drag cursor in grid`;
+  }
+  drawMap();
+}
+
+// ── Interpolation ─────────────────────────────────────────────────────────────
+let cursor = {x:.5, y:.5};
+let cursorDrag = false;
+
+function idwInterp(cx, cy) {
+  if (!mappings.length) return;
+  let weights = mappings.map(m=>{
+    const d2=(cx-m.pos.x)**2+(cy-m.pos.y)**2;
+    return d2<1e-8 ? Infinity : 1/d2;
+  });
+  const infI = weights.findIndex(w=>w===Infinity);
+  if (infI>=0) { weights=weights.map((_,i)=>i===infI?1:0); }
+  else { const s=weights.reduce((a,b)=>a+b,0); weights=weights.map(w=>w/s); }
+
+  const lerp = getter => Math.round(mappings.reduce((acc,m,i)=>acc+getter(m)*weights[i],0));
+
+  const proj = {r:lerp(m=>m.projector.r), g:lerp(m=>m.projector.g), b:lerp(m=>m.projector.b)};
+  L1.dim  = lerp(m=>m.l1.dim);
+  L1.offR = lerp(m=>m.l1.offR); L1.offG = lerp(m=>m.l1.offG); L1.offB = lerp(m=>m.l1.offB);
+  L1.offW = lerp(m=>m.l1.offW);
+  L2.dim  = lerp(m=>m.l2.dim);
+  L2.offR = lerp(m=>m.l2.offR); L2.offG = lerp(m=>m.l2.offG); L2.offB = lerp(m=>m.l2.offB);
+  L2.extra[0] = lerp(m=>m.l2.extra[0]); L2.extra[1] = lerp(m=>m.l2.extra[1]);
+
+  tR=proj.r; tG=proj.g; tB=proj.b;
+  document.getElementById('native-color').value=toHex(tR,tG,tB);
+  document.getElementById('in-r').value=tR;
+  document.getElementById('in-g').value=tG;
+  document.getElementById('in-b').value=tB;
+
+  document.getElementById('interp-info').textContent=
+    `proj ${toHex(proj.r,proj.g,proj.b).toUpperCase()}\nL1 out rgb(${L1.r()},${L1.g()},${L1.b()})\nL2 out rgb(${L2.r()},${L2.g()},${L2.b()})`;
+
+  update();
+}
+
+// ── Mapping canvas ────────────────────────────────────────────────────────────
+const mapCanvas = document.getElementById('map-canvas');
+const mctx = mapCanvas.getContext('2d');
+const mapWrap = document.getElementById('map-wrap');
+const mapTip = document.getElementById('map-tip');
+const PT_R = 14;
+
+new ResizeObserver(()=>{ mapCanvas.width=mapWrap.clientWidth; mapCanvas.height=mapWrap.clientHeight; drawMap(); }).observe(mapWrap);
+
+let mapDrag = null;
+
+function drawMap() {
+  const W=mapCanvas.width, H=mapCanvas.height;
+  mctx.clearRect(0,0,W,H);
+  mctx.fillStyle='#0d1117'; mctx.fillRect(0,0,W,H);
+
+  // Grid
+  mctx.strokeStyle='#161b22'; mctx.lineWidth=1;
+  for(let i=1;i<10;i++){
+    const x=i/10*W, y=i/10*H;
+    mctx.beginPath();mctx.moveTo(x,0);mctx.lineTo(x,H);mctx.stroke();
+    mctx.beginPath();mctx.moveTo(0,y);mctx.lineTo(W,y);mctx.stroke();
+  }
+
+  if(!mappings.length) {
+    mctx.fillStyle='#30363d'; mctx.font='12px Courier New'; mctx.textAlign='center';
+    mctx.fillText('Save pairings here — they become interpolatable nodes',W/2,H/2);
+    return;
+  }
+
+  // Points
+  mappings.forEach(m=>{
+    const x=m.pos.x*W, y=m.pos.y*H, sel=m.id===selId;
+    mctx.shadowColor=`rgb(${m.projector.r},${m.projector.g},${m.projector.b})`;
+    mctx.shadowBlur=sel?20:6;
+    mctx.fillStyle=`rgb(${m.projector.r},${m.projector.g},${m.projector.b})`;
+    mctx.beginPath(); mctx.arc(x,y,sel?PT_R+3:PT_R,0,2*Math.PI); mctx.fill();
+    mctx.shadowBlur=0;
+    if(sel){mctx.strokeStyle='#fff';mctx.lineWidth=2;mctx.stroke();}
+    // Inner dot: L1 output color
+    const l1r=clamp(m.projector.r+m.l1.offR), l1g=clamp(m.projector.g+m.l1.offG), l1b=clamp(m.projector.b+m.l1.offB);
+    mctx.fillStyle=`rgb(${l1r},${l1g},${l1b})`; mctx.beginPath(); mctx.arc(x,y,5,0,2*Math.PI); mctx.fill();
+    // Tiny L2 dot
+    const l2r=clamp(m.projector.r+m.l2.offR), l2g=clamp(m.projector.g+m.l2.offG), l2b=clamp(m.projector.b+m.l2.offB);
+    mctx.strokeStyle=`rgb(${l2r},${l2g},${l2b})`; mctx.lineWidth=2;
+    mctx.beginPath(); mctx.arc(x,y,PT_R+(sel?3:0)+4,0,2*Math.PI); mctx.stroke();
+  });
+
+  // Cursor (interpolate mode)
+  if(appMode==='interpolate' && mappings.length>=2) {
+    const cx=cursor.x*W, cy=cursor.y*H;
+    mctx.strokeStyle='#fff'; mctx.lineWidth=1.5; mctx.setLineDash([4,3]);
+    mctx.beginPath(); mctx.moveTo(cx-14,cy); mctx.lineTo(cx+14,cy); mctx.stroke();
+    mctx.beginPath(); mctx.moveTo(cx,cy-14); mctx.lineTo(cx,cy+14); mctx.stroke();
+    mctx.setLineDash([]);
+    mctx.strokeStyle='rgba(255,255,255,.6)'; mctx.lineWidth=1;
+    mctx.beginPath(); mctx.arc(cx,cy,6,0,2*Math.PI); mctx.stroke();
+  }
+}
+
+function ptAt(x,y) {
+  const W=mapCanvas.width, H=mapCanvas.height;
+  return mappings.find(m=>Math.hypot(x-m.pos.x*W,y-m.pos.y*H)<PT_R+6);
+}
+
+mapCanvas.addEventListener('mousedown', e=>{
+  const r=mapCanvas.getBoundingClientRect(), x=e.clientX-r.left, y=e.clientY-r.top;
+  if(appMode==='edit'){
+    const m=ptAt(x,y);
+    if(m){ mapDrag={id:m.id,ox:x-m.pos.x*mapCanvas.width,oy:y-m.pos.y*mapCanvas.height}; loadMapping(m); }
+    else { selId=null; document.getElementById('btn-del').disabled=true; document.getElementById('sel-info').textContent='Click a point to load'; drawMap(); }
+  } else {
+    if(mappings.length>=2) { cursorDrag=true; moveCursor(x,y); }
+  }
+});
+
+mapCanvas.addEventListener('mousemove', e=>{
+  const r=mapCanvas.getBoundingClientRect(), x=e.clientX-r.left, y=e.clientY-r.top;
+  if(appMode==='edit'){
+    if(mapDrag){
+      const m=mappings.find(m=>m.id===mapDrag.id);
+      if(m){ m.pos.x=Math.max(0,Math.min(1,(x-mapDrag.ox)/mapCanvas.width)); m.pos.y=Math.max(0,Math.min(1,(y-mapDrag.oy)/mapCanvas.height)); saveLS(); drawMap(); }
+    } else {
+      const m=ptAt(x,y);
+      mapCanvas.style.cursor=m?'grab':'default';
+      if(m){
+        mapTip.style.display='block'; mapTip.style.left=(x+16)+'px'; mapTip.style.top=(y-8)+'px';
+        const l1r=clamp(m.projector.r+m.l1.offR),l1g=clamp(m.projector.g+m.l1.offG),l1b=clamp(m.projector.b+m.l1.offB);
+        const l2r=clamp(m.projector.r+m.l2.offR),l2g=clamp(m.projector.g+m.l2.offG),l2b=clamp(m.projector.b+m.l2.offB);
+        mapTip.innerHTML=`proj ${toHex(m.projector.r,m.projector.g,m.projector.b).toUpperCase()}<br>L1 rgb(${l1r},${l1g},${l1b})<br>L2 rgb(${l2r},${l2g},${l2b})`;
+      } else { mapTip.style.display='none'; }
+    }
+  } else {
+    mapCanvas.style.cursor=mappings.length>=2?'crosshair':'default';
+    if(cursorDrag) moveCursor(x,y);
+  }
+});
+
+mapCanvas.addEventListener('mouseup', ()=>{ if(mapDrag){saveLS();mapDrag=null;} cursorDrag=false; });
+mapCanvas.addEventListener('mouseleave', ()=>{ mapDrag=null; cursorDrag=false; mapTip.style.display='none'; });
+
+function moveCursor(x,y){
+  cursor.x=Math.max(0,Math.min(1,x/mapCanvas.width));
+  cursor.y=Math.max(0,Math.min(1,y/mapCanvas.height));
+  idwInterp(cursor.x,cursor.y);
+  drawMap();
+}
+
+// ── Channel ID inputs ─────────────────────────────────────────────────────────
+function bindChId(inputId, obj, key, updateFn) {
+  document.getElementById(inputId).addEventListener('change', e => {
+    const v = Math.min(512, Math.max(1, parseInt(e.target.value) || 1));
+    e.target.value = v;
+    obj.ch[key] = v;
+    updateFn();
+    schedSend();
+  });
+}
+bindChId('l1-ch-dim', L1, 'dim', updateL1UI);
+bindChId('l1-ch-r',   L1, 'r',   updateL1UI);
+bindChId('l1-ch-g',   L1, 'g',   updateL1UI);
+bindChId('l1-ch-b',   L1, 'b',   updateL1UI);
+bindChId('l1-ch-w',   L1, 'w',   updateL1UI);
+bindChId('l2-ch-dim', L2, 'dim', updateL2UI);
+bindChId('l2-ch-r',   L2, 'r',   updateL2UI);
+bindChId('l2-ch-g',   L2, 'g',   updateL2UI);
+bindChId('l2-ch-b',   L2, 'b',   updateL2UI);
+bindChId('l2-ch-e0',  L2, 'e0',  updateL2UI);
+bindChId('l2-ch-e1',  L2, 'e1',  updateL2UI);
+
+// ── Reset all channels to 0 ───────────────────────────────────────────────────
+function resetAllChannels() {
+  L1.dim=0; L1.offR=0; L1.offG=0; L1.offB=0; L1.offW=0;
+  L2.dim=0; L2.offR=0; L2.offG=0; L2.offB=0; L2.extra=[0,0];
+  [['l1-dim',0],['l1-offr',0],['l1-offg',0],['l1-offb',0],['l1-w',0],
+   ['l2-dim',0],['l2-offr',0],['l2-offg',0],['l2-offb',0],['l2-e0',0],['l2-e1',0]]
+    .forEach(([id,v]) => document.getElementById(id).value = v);
+  [['l1-vdim','0'],['l1-vr','0'],['l1-vg','0'],['l1-vb','0'],['l1-vw','0'],
+   ['l2-vdim','0'],['l2-vr','0'],['l2-vg','0'],['l2-vb','0'],['l2-ve0','0'],['l2-ve1','0']]
+    .forEach(([id,v]) => document.getElementById(id).textContent = v);
+  const channels = {};
+  for (let i=1; i<=512; i++) channels[i]=0;
+  if (ws && ws.readyState===WebSocket.OPEN) ws.send(JSON.stringify({channels}));
+  update();
+}
+
+// ── Init ──────────────────────────────────────────────────────────────────────
+setMode('edit');
+update();
+drawMap();
+</script>
+</body>
+</html>
